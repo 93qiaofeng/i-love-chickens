@@ -90,6 +90,19 @@
       return Array.from(this.templates.keys());
     }
 
+    // Report preload progress of core courtyard hero models while player is on the name-entry screen
+    getHeroPreloadProgress() {
+      const heroKeys = [
+        'chicken_sanhuang', 'cat', 'dog_rural', 'coop_straw',
+        'gate_house', 'persimmon_tree', 'main_house', 'kitchen'
+      ];
+      let loaded = 0;
+      for (const k of heroKeys) {
+        if (this.templates.has(k)) loaded++;
+      }
+      return { loaded, total: heroKeys.length, ready: loaded >= heroKeys.length };
+    }
+
     // Auto-discover any .glb files dropped into assets/models/ (zero 404 console spam!)
     scanAndLoadAll() {
       if (!this.loader) return Promise.resolve([]);
@@ -157,7 +170,7 @@
       };
       const queue = files.slice().sort((a, b) => rank(a) - rank(b));
       let active = 0;
-      const maxConc = 4;
+      const maxConc = 6;
       const pump = () => {
         while (active < maxConc && queue.length > 0) {
           const nextFile = queue.shift();

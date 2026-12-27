@@ -361,9 +361,30 @@
         this.state.enterGame(name);
       });
 
-      ctx.fillStyle = '#8F6842';
-      ctx.font = '11px "PingFang SC", "Microsoft YaHei", sans-serif';
-      ctx.fillText('支持竖版 / 横版自适应 · 悠闲农家养成', cx + cardW / 2, cy + cardH - 18);
+      // Live 3D courtyard preloading progress indicator while player types their name!
+      const prog = (this.world3d && this.world3d.modelLoader && typeof this.world3d.modelLoader.getHeroPreloadProgress === 'function')
+        ? this.world3d.modelLoader.getHeroPreloadProgress()
+        : null;
+      if (prog) {
+        const barW = inputW;
+        const barH = 6;
+        const barX = inputX;
+        const barY = cy + cardH - 30;
+        const pct = prog.total > 0 ? (prog.loaded / prog.total) : 1;
+        drawRoundedRect(ctx, barX, barY, barW, barH, 3, '#E8DCC6');
+        drawRoundedRect(ctx, barX, barY, Math.max(8, barW * pct), barH, 3, prog.ready ? '#4FA65B' : '#E28C32');
+        ctx.fillStyle = prog.ready ? '#3B7A44' : '#8F6842';
+        ctx.font = 'bold 10.5px "PingFang SC", "Microsoft YaHei", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(
+          prog.ready ? '3D 小院与动物已预加载就绪，进入即可秒玩！' : `正在后台预加载 3D 场景与动物 (${prog.loaded}/${prog.total})...`,
+          cx + cardW / 2, cy + cardH - 13
+        );
+      } else {
+        ctx.fillStyle = '#8F6842';
+        ctx.font = '11px "PingFang SC", "Microsoft YaHei", sans-serif';
+        ctx.fillText('支持竖版 / 横版自适应 · 悠闲农家养成', cx + cardW / 2, cy + cardH - 18);
+      }
     }
 
     renderHUD(ctx, layout) {
