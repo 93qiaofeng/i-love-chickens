@@ -107,16 +107,16 @@
         }
       }
 
-      // 2. Static-server friendly manifest.json FIRST (works on Nginx/Apache/Cloudflare/Vercel!), fallback to dev directory listing
+      // 2. Static-server friendly manifest.json FIRST with 3-wave mobile priority queue (Hero animals & buildings load FIRST!)
       if (typeof fetch === 'function') {
-        return fetch(this.baseDir + 'manifest.json?v=1', { cache: 'no-cache' })
+        return fetch(this.baseDir + 'manifest.json?v=65', { cache: 'default' })
           .then(res => (res.ok ? res.json() : null))
           .then(manifest => {
             if (manifest && Array.isArray(manifest.models) && manifest.models.length > 0) {
               if (manifest.overrides && typeof manifest.overrides === 'object') {
                 this.overrides = manifest.overrides;
               }
-              manifest.models.forEach(file => this.loadBrowserFile(file));
+              this.loadWithPriorityQueue(manifest.models);
               return manifest.models;
             }
             return fetch(this.baseDir, { cache: 'no-store' })
@@ -131,7 +131,7 @@
                   if (!rawName || rawName.startsWith('.')) continue;
                   found.push(rawName);
                 }
-                found.forEach(file => this.loadBrowserFile(file));
+                this.loadWithPriorityQueue(found);
                 return found;
               });
           })
@@ -141,21 +141,57 @@
       return Promise.resolve([]);
     }
 
-    loadBrowserFile(filename) {
+    // Load hero animals (chicken, cat, dog) & key courtyard landmarks FIRST with bounded concurrency (4 at a time)
+    // so mobile phones on overseas GitHub Pages render realistic 3D animals within seconds!
+    loadWithPriorityQueue(files) {
+      const heroOrder = [
+        'chicken_sanhuang.glb', 'cat.glb', 'dog_rural.glb', 'coop_straw.glb',
+        'gate_house.glb', 'persimmon_tree.glb', 'main_house.glb', 'kitchen.glb',
+        'stone_path.glb', 'bamboo_fence.glb', 'stone_lion.glb', 'red_lantern.glb',
+        'chicken_wenchang.glb', 'chicken_rooster.glb', 'chick_fluffy.glb',
+        'chicken_luhua.glb', 'chicken_qingyuan.glb', 'chicken_taihe.glb', 'chicken_xianju.glb'
+      ];
+      const rank = (fn) => {
+        const idx = heroOrder.indexOf(fn.toLowerCase());
+        return idx === -1 ? 100 : idx;
+      };
+      const queue = files.slice().sort((a, b) => rank(a) - rank(b));
+      let active = 0;
+      const maxConc = 4;
+      const pump = () => {
+        while (active < maxConc && queue.length > 0) {
+          const nextFile = queue.shift();
+          active++;
+          this.loadBrowserFile(nextFile, () => {
+            active--;
+            pump();
+          });
+        }
+      };
+      pump();
+    }
+
+    loadBrowserFile(filename, onDone) {
       const key = filename.replace(/\.(glb|gltf)$/i, '').toLowerCase();
-      if (this.templates.has(key) || this.loading.has(key)) return;
+      if (this.templates.has(key) || this.loading.has(key)) {
+        if (onDone) onDone();
+        return;
+      }
       this.loading.add(key);
-      const url = this.baseDir + encodeURIComponent(filename) + '?v=' + Date.now();
+      // Use stable cache version (?v=65) instead of Date.now() so mobile phones cache all 3D models cleanly!
+      const url = this.baseDir + encodeURIComponent(filename) + '?v=65';
       this.loader.load(
         url,
         (gltf) => {
           this.loading.delete(key);
           this.registerGLTF(key, gltf, filename);
+          if (onDone) onDone();
         },
         undefined,
         (err) => {
           this.loading.delete(key);
           console.warn('[ModelLoader3D] Failed to load ' + filename, err);
+          if (onDone) onDone();
         }
       );
     }

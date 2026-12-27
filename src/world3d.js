@@ -3891,11 +3891,13 @@
         this.coopEggGroup.add(em);
       }
 
-      // Sync Chickens
+      // Sync Chickens (auto-upgrades procedural fallback -> rigged GLB the instant its .glb finishes downloading!)
       const aliveChk = new Set();
       for (const c of d.chickens) {
         aliveChk.add(c.id);
-        const keySig = `${c.breed}_${c.gender}_${c.isChick}`;
+        const wantModelKey = ModelLoaderMod ? ModelLoaderMod.getChickenModelKey(c) : 'chicken_sanhuang';
+        const hasGLBNow = !!(this.modelLoader && this.modelLoader.has(wantModelKey));
+        const keySig = `${c.breed}_${c.gender}_${c.isChick}_${hasGLBNow ? 'glb' : 'proc'}`;
         let mesh = this.chickenMeshes.get(c.id);
         if (!mesh || mesh.userData.sig !== keySig) {
           if (mesh) this.scene.remove(mesh);
