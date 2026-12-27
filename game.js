@@ -217,7 +217,8 @@
     if (!pointerDown || !e.touches || e.touches.length === 0) return;
     const t = e.touches[0];
     const totalDist = Math.hypot(t.clientX - startX, t.clientY - startY);
-    if (totalDist > 8) {
+    // Allow forgiving 20px thumb-tap slop on real mobile screens before treating as a drag!
+    if (totalDist > 20) {
       moved = true;
       longPressTarget = null;
     }

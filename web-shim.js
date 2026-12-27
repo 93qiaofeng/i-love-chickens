@@ -14,22 +14,28 @@
 
   let mainCanvas = null;
   let stageEl = null;
+  let kbOpen = false;
+  let lastLogicalW = 390;
+  let lastLogicalH = 760;
 
   function getStageSize() {
     if (stageEl) {
       return {
-        w: Math.max(300, Math.round(stageEl.clientWidth)),
-        h: Math.max(300, Math.round(stageEl.clientHeight))
+        w: Math.max(280, Math.round(stageEl.clientWidth)),
+        h: Math.max(280, Math.round(stageEl.clientHeight))
       };
     }
     return { w: window.innerWidth, h: window.innerHeight };
   }
 
   function toCanvasEvent(ev) {
-    const rect = mainCanvas ? mainCanvas.getBoundingClientRect() : { left: 0, top: 0 };
+    const rect = mainCanvas ? mainCanvas.getBoundingClientRect() : { left: 0, top: 0, width: lastLogicalW, height: lastLogicalH };
     const pt = (ev.touches && ev.touches[0]) || (ev.changedTouches && ev.changedTouches[0]) || ev;
-    const x = pt.clientX - rect.left;
-    const y = pt.clientY - rect.top;
+    const rw = rect.width || lastLogicalW || 1;
+    const rh = rect.height || lastLogicalH || 1;
+    // Map screen CSS coordinates proportionally into exact logical canvas coordinates (immune to mobile keyboard/zoom drift!)
+    const x = (pt.clientX - rect.left) * (lastLogicalW / rw);
+    const y = (pt.clientY - rect.top) * (lastLogicalH / rh);
     return {
       touches: [{ clientX: x, clientY: y }],
       changedTouches: [{ clientX: x, clientY: y }]
@@ -42,14 +48,14 @@
     if (kbOverlay) return kbOverlay;
     const wrap = document.createElement('div');
     wrap.id = 'wx-kb-overlay';
-    wrap.style.cssText = 'display:none;position:fixed;inset:0;background:rgba(28,18,10,0.52);z-index:9999;align-items:center;justify-content:center;font-family:"PingFang SC","Microsoft YaHei",sans-serif;';
+    wrap.style.cssText = 'display:none;position:fixed;inset:0;background:rgba(28,18,10,0.56);z-index:9999;align-items:flex-start;justify-content:center;padding-top:16vh;font-family:"PingFang SC","Microsoft YaHei",sans-serif;';
     wrap.innerHTML = `
       <div style="background:#FAF2E3;border:2.5px solid #996432;border-radius:14px;padding:18px;width:min(320px,88vw);box-shadow:0 10px 30px rgba(0,0,0,0.35);">
-        <div id="wx-kb-title" style="font-size:15px;font-weight:700;color:#4B2D12;margin-bottom:10px;">请输入</div>
-        <input id="wx-kb-input" type="text" style="width:100%;box-sizing:border-box;padding:10px 12px;border:2px solid #C49660;border-radius:9px;font-size:15px;outline:none;color:#3B220E;background:#FFF;" />
+        <div id="wx-kb-title" style="font-size:16px;font-weight:700;color:#4B2D12;margin-bottom:10px;">请输入</div>
+        <input id="wx-kb-input" type="text" autocomplete="off" style="width:100%;box-sizing:border-box;padding:11px 12px;border:2px solid #C49660;border-radius:9px;font-size:16px;line-height:1.3;outline:none;color:#3B220E;background:#FFF;" />
         <div style="display:flex;gap:10px;margin-top:14px;justify-content:flex-end;">
-          <button id="wx-kb-cancel" style="padding:8px 16px;border:none;border-radius:8px;background:#D7C7B1;color:#5B3D22;font-weight:700;cursor:pointer;">取消</button>
-          <button id="wx-kb-ok" style="padding:8px 20px;border:none;border-radius:8px;background:#D96B27;color:#FFF;font-weight:700;cursor:pointer;">确定</button>
+          <button id="wx-kb-cancel" type="button" style="padding:9px 18px;border:none;border-radius:8px;background:#D7C7B1;color:#5B3D22;font-size:14px;font-weight:700;cursor:pointer;">取消</button>
+          <button id="wx-kb-ok" type="button" style="padding:9px 22px;border:none;border-radius:8px;background:#D96B27;color:#FFF;font-size:14px;font-weight:700;cursor:pointer;">确定</button>
         </div>
       </div>
     `;
@@ -60,23 +66,31 @@
     const cancelBtn = wrap.querySelector('#wx-kb-cancel');
 
     function finish(confirmed) {
+      if (!kbOpen) return;
+      kbOpen = false;
       const val = inputEl.value;
+      try { inputEl.blur(); } catch (e) {}
       wrap.style.display = 'none';
+      if (stageEl) stageEl.style.height = '';
+      try { window.scrollTo(0, 0); } catch (e) {}
       if (confirmed) {
         kbConfirmCbs.forEach(cb => cb({ value: val }));
       }
       kbCompleteCbs.forEach(cb => cb({ value: val }));
+      // Re-sync canvas cleanly after mobile soft keyboard finishes dismissing!
+      setTimeout(() => { try { window.scrollTo(0, 0); } catch (e) {} global.wx.__triggerResize(); }, 120);
+      setTimeout(() => { try { window.scrollTo(0, 0); } catch (e) {} global.wx.__triggerResize(); }, 380);
     }
 
     inputEl.addEventListener('input', () => {
       kbInputCbs.forEach(cb => cb({ value: inputEl.value }));
     });
     inputEl.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') finish(true);
-      if (e.key === 'Escape') finish(false);
+      if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+      if (e.key === 'Escape') { e.preventDefault(); finish(false); }
     });
-    okBtn.addEventListener('click', () => finish(true));
-    cancelBtn.addEventListener('click', () => finish(false));
+    okBtn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); finish(true); });
+    cancelBtn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); finish(false); });
 
     kbOverlay = { wrap, inputEl, titleEl: wrap.querySelector('#wx-kb-title') };
     return kbOverlay;
@@ -142,6 +156,8 @@
 
     getSystemInfoSync() {
       const sz = getStageSize();
+      lastLogicalW = sz.w;
+      lastLogicalH = sz.h;
       return {
         windowWidth: sz.w,
         windowHeight: sz.h,
@@ -155,7 +171,10 @@
     },
 
     __triggerResize() {
+      if (kbOpen) return; // Ignore soft-keyboard viewport shrink while user is typing on mobile!
       const sz = getStageSize();
+      lastLogicalW = sz.w;
+      lastLogicalH = sz.h;
       resizeCbs.forEach(cb => cb({ windowWidth: sz.w, windowHeight: sz.h }));
     },
 
@@ -175,17 +194,26 @@
 
     showKeyboard(opts) {
       const kb = ensureKeyboardOverlay();
+      kbOpen = true;
+      // Lock stage height while mobile soft keyboard is open so background canvas never squishes!
+      if (stageEl && stageEl.clientHeight > 200) {
+        stageEl.style.height = stageEl.clientHeight + 'px';
+      }
       kb.titleEl.textContent = (opts && opts.title) || '请输入名称';
       kb.inputEl.value = (opts && opts.defaultValue) || '';
       kb.inputEl.maxLength = (opts && opts.maxLength) || 12;
       kb.wrap.style.display = 'flex';
       setTimeout(() => {
         kb.inputEl.focus();
-        kb.inputEl.select();
-      }, 20);
+      }, 40);
     },
     hideKeyboard() {
-      if (kbOverlay) kbOverlay.wrap.style.display = 'none';
+      kbOpen = false;
+      if (stageEl) stageEl.style.height = '';
+      if (kbOverlay) {
+        try { kbOverlay.inputEl.blur(); } catch (e) {}
+        kbOverlay.wrap.style.display = 'none';
+      }
     },
     onKeyboardInput(cb) { kbInputCbs.push(cb); },
     onKeyboardConfirm(cb) { kbConfirmCbs.push(cb); },
