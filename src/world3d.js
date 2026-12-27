@@ -3895,7 +3895,7 @@
       const aliveChk = new Set();
       for (const c of d.chickens) {
         aliveChk.add(c.id);
-        const wantModelKey = ModelLoaderMod ? ModelLoaderMod.getChickenModelKey(c) : 'chicken_sanhuang';
+        const wantModelKey = ModelLoader3DMod ? ModelLoader3DMod.getChickenModelKey(c) : 'chicken_sanhuang';
         const hasGLBNow = !!(this.modelLoader && this.modelLoader.has(wantModelKey));
         const keySig = `${c.breed}_${c.gender}_${c.isChick}_${hasGLBNow ? 'glb' : 'proc'}`;
         let mesh = this.chickenMeshes.get(c.id);
